@@ -64,6 +64,10 @@ exports.getAllTasks = async (req, res) => {
   try {
     const page = parsePositiveInteger(req.query.page, 1, 'page');
     const limit = parsePositiveInteger(req.query.limit, 10, 'limit', MAX_PAGE_LIMIT);
+    const status = req.query.status;
+    if (status !== undefined && !TASK_STATUSES.includes(status)) {
+      return res.status(400).json({ message: 'Invalid status value' });
+    }
     const skip = (page - 1) * limit;
 
     if (!Number.isSafeInteger(skip)) {
@@ -72,13 +76,26 @@ exports.getAllTasks = async (req, res) => {
       });
     }
 
-    const [tasks, total] = await Promise.all([
-      Task.find().sort({ createdAt: -1 }).skip(skip).limit(limit),
-      Task.countDocuments()
+    const ownerFilter = { owner: req.user._id };
+    const taskFilter = status ? { ...ownerFilter, status } : ownerFilter;
+    const [tasks, total, statusCounts] = await Promise.all([
+      Task.find(taskFilter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+      Task.countDocuments(taskFilter),
+      Task.aggregate([
+        { $match: ownerFilter },
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
     ]);
+
+    const counts = statusCounts.reduce((result, item) => {
+      result[item._id] = item.count;
+      return result;
+    }, { Pending: 0, 'In Progress': 0, Completed: 0 });
+    counts.Total = counts.Pending + counts['In Progress'] + counts.Completed;
 
     res.status(200).json({
       tasks,
+      counts,
       pagination: {
         page,
         limit,
@@ -109,7 +126,8 @@ exports.createTask = async (req, res) => {
     }
 
     const task = await Task.create({
-      title
+      title,
+      owner: req.user._id
     });
 
     return res.status(201).json(task);
@@ -137,10 +155,10 @@ exports.updateTask = async (req, res) => {
       });
     }
 
-    const task = await Task.findByIdAndUpdate(
-      id,
+    const task = await Task.findOneAndUpdate(
+      { _id: id, owner: req.user._id },
       { status },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!task) {
@@ -167,7 +185,7 @@ exports.deleteTask = async (req, res) => {
       });
     }
 
-    const task = await Task.findByIdAndDelete(id);
+    const task = await Task.findOneAndDelete({ _id: id, owner: req.user._id });
 
     if (!task) {
       return res.status(404).json({

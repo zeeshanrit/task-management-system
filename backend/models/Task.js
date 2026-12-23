@@ -4,6 +4,12 @@ const TASK_STATUSES = ['Pending', 'In Progress', 'Completed'];
 
 const taskSchema = new mongoose.Schema(
   {
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
     title: {
       type: String,
       required: [true, 'Task title is required'],
