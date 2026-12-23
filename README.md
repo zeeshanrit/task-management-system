@@ -274,4 +274,4 @@ AI-generated suggestions were reviewed and tested before being accepted into the
 - Authentication endpoints use rate limiting.
 - MongoDB credentials must be kept private and rotated if exposed.
 
-For production, consider using secure HttpOnly cookies over HTTPS, together with appropriate CSRF protection and additional XSS protections.
+For production, consider using secure HttpOnly cookies over HTTPS, together with appropriate CSRF protection and additional XSS protections.## Technologies
